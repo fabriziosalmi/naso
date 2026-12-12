@@ -5,7 +5,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import JSONResponse, ORJSONResponse
+from fastapi.responses import JSONResponse
+from pydantic_core import to_json
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
@@ -47,6 +48,18 @@ async def lifespan(app: FastAPI):
     logger.info("System safely shut down. Async resources released.")
 
 
+class PydanticJSONResponse(JSONResponse):
+    """JSON written by pydantic-core, which pydantic already brings in.
+
+    It writes the bytes orjson wrote, NaN and infinity as null included. orjson
+    itself is gone: every release up to 3.13.0 has heap overflows in dumps() and
+    a use-after-free in loads() (PYSEC-2026-4403 to 4406), with no fixed one.
+    """
+
+    def render(self, content) -> bytes:
+        return to_json(content, inf_nan_mode="null")
+
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="NASO Forensic Engine API - High-performance intelligence framework for real-time threat intelligence and identity correlation.",
@@ -55,7 +68,7 @@ app = FastAPI(
     docs_url="/api/docs",
     redoc_url="/api/redoc",
     openapi_url="/api/openapi.json",
-    default_response_class=ORJSONResponse,
+    default_response_class=PydanticJSONResponse,
 )
 
 # Rate limiter: esponi come stato app e registra handler 429

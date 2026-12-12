@@ -4,9 +4,9 @@ import logging
 import uuid
 
 import aio_pika
-import orjson
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, ValidationError
+from pydantic_core import from_json, to_json
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import joinedload
@@ -97,14 +97,14 @@ class WebhookPayload(BaseModel):
 async def unified_ingestion_webhook(request: Request, current_user=Depends(get_current_user)):
     """Accept one externally discovered leak and hand it to the Celery pipeline.
 
-    Parses the body with orjson, validates it against WebhookPayload, and
+    Parses the body with pydantic-core, validates it against WebhookPayload, and
     publishes a Celery v2 envelope to RabbitMQ through a pooled aio_pika
     channel. The API does no processing: the worker is the expensive end.
 
     (The heading here used to read "ZERO-ALLOCATION WEBHOOK INGESTION (SOTA)"
     and claim it bypassed "heap allocation buffering". It does not and never
     did -- `await request.body()` materialises the whole body in memory before
-    orjson sees a byte of it. orjson is a genuinely fast parser and the channel
+    the parser sees a byte of it. The parser is genuinely fast and the channel
     pool genuinely avoids a TCP connection per request; neither is zero-copy,
     and the route now validates as well, which the old heading would have had
     to disown.)
@@ -121,12 +121,13 @@ async def unified_ingestion_webhook(request: Request, current_user=Depends(get_c
     """
     raw_body = await request.body()
     try:
-        payload = orjson.loads(raw_body)
-    except orjson.JSONDecodeError:
+        # NaN and Infinity are not JSON, and from_json accepts them by default.
+        payload = from_json(raw_body, allow_inf_nan=False)
+    except ValueError:
         raise HTTPException(status_code=400, detail="Invalid JSON stream format")
 
     # Parsing and validating are two different things, and this route used to do
-    # only the first. orjson answers "is this JSON"; it says nothing about the
+    # only the first. The parser answers "is this JSON"; it says nothing about the
     # shape, so a syntactically perfect `{"metadata": null}` went straight
     # through to `metadata["tenant_id"] = ...` and raised TypeError. 400 is kept
     # for unparseable bytes so the existing contract does not move; a body that
@@ -173,7 +174,7 @@ async def unified_ingestion_webhook(request: Request, current_user=Depends(get_c
         )
 
         message = aio_pika.Message(
-            body=orjson.dumps(task_args),
+            body=to_json(task_args, inf_nan_mode="null"),
             content_type="application/json",
             content_encoding="utf-8",
             headers={
