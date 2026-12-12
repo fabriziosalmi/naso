@@ -124,6 +124,12 @@ the same commit.
   holds worker entrypoints. Business logic belongs in `shared/domain/services/`,
   not in an endpoint handler.
 
+## Releases
+
+The release commit changes the version in `backend/app/main.py`, adds its dated
+section to `CHANGELOG.md` and then runs `python3 scripts/sync_citation.py`, which
+moves `CITATION.cff` to that version and day. CI checks it.
+
 ## Commits and pull requests
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/):
