@@ -1,7 +1,7 @@
 """Input validation on POST /leaks/ingest/webhook.
 
 SECURITY.md names "the ingest webhook and the Celery task boundary" as in
-scope. The route parsed its body with orjson and then reached into the result
+scope. The route parsed its body and then reached into the result
 with `.get()`, which answers "is this JSON" and nothing about the shape. Eight
 syntactically valid bodies each reached `metadata["tenant_id"] = ...` and
 raised, for a 500:
@@ -25,6 +25,7 @@ These are 422 now. The bodies below are the ones that used to crash, so this
 file fails against the unfixed handler rather than merely describing it.
 """
 
+import json
 import uuid
 
 import pytest
@@ -87,10 +88,11 @@ async def test_a_body_that_does_not_fit_is_rejected_not_crashed(client, operator
 
 
 @pytest.mark.asyncio
-async def test_unparseable_bytes_still_answer_400(client, operator):
+@pytest.mark.parametrize("body", [b"{not json at all", b"", b"NaN", b'{"content": Infinity}', b'"\xff"'])
+async def test_unparseable_bytes_still_answer_400(client, operator, body):
     """The pre-existing contract for malformed JSON does not move."""
     headers = await _auth(client, operator)
-    r = await client.post("/leaks/ingest/webhook", content="{not json at all", headers=headers)
+    r = await client.post("/leaks/ingest/webhook", content=body, headers=headers)
     assert r.status_code == 400, r.text
 
 
@@ -148,8 +150,6 @@ async def test_the_tenant_id_is_the_callers_and_not_the_bodys(client, operator, 
     came from the request, so a body naming someone else's tenant must not
     survive into the Celery envelope.
     """
-    import orjson
-
     published = {}
 
     class _FakeExchange:
@@ -178,7 +178,7 @@ async def test_the_tenant_id_is_the_callers_and_not_the_bodys(client, operator, 
     )
     assert r.status_code == 202, r.text
 
-    envelope = orjson.loads(published["body"])
+    envelope = json.loads(published["body"])
     hit_data = envelope[0][0]
     assert hit_data["metadata_json"]["tenant_id"] == operator.tenant_id
     assert hit_data["tenant_id"] == operator.tenant_id

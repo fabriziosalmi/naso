@@ -22,10 +22,10 @@ import logging
 from collections.abc import AsyncGenerator
 
 import httpx
-import orjson
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from pydantic_core import to_json
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -160,7 +160,7 @@ async def ai_chat(
         # Semantic cache key — collapses identical question+history under
         # one LLM roundtrip. Bypasses both the LLM and the agent loop on
         # hits, so cached responses return in a single SSE chunk.
-        semantic_string = orjson.dumps(
+        semantic_string = to_json(
             [{"r": m["role"], "c": m["content"]} for m in messages[1:]] + [str(current_user.tenant_id)]
         )
         cache_key = f"ai_cache:{hashlib.sha256(semantic_string).hexdigest()}"
