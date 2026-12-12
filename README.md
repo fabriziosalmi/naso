@@ -52,7 +52,7 @@ The API and worker containers run as uid 10001 with `cap_drop: ALL`, `no-new-pri
 > The shipped `docker-compose.yml` is a development and evaluation baseline, not a production configuration — it mounts generated secrets from a local directory and publishes management ports. See [SECURITY.md](SECURITY.md#operator-responsibilities) before running it against real data.
 
 **⚡ High-Performance Ingestion API**
-The ingest webhook (`POST /leaks/ingest/webhook`) uses `orjson` and `aio_pika` to stream raw unstructured data directly into RabbitMQ. Processing is decoupled from the API via Celery workers.
+The ingest webhook (`POST /leaks/ingest/webhook`) uses `pydantic-core` and `aio_pika` to stream raw unstructured data directly into RabbitMQ. Processing is decoupled from the API via Celery workers.
 
 **🧠 Local AI with Response Caching**
 Answers are cached in Redis under a SHA-256 key over the conversation history **and the tenant id**, so a repeated question returns without touching the model and no cache entry can be shared across tenants. The React frontend consumes the stream over SSE with exponential-backoff-and-jitter reconnection.
@@ -76,7 +76,7 @@ graph TD
     A2((Dark Web JSON)):::worker
 
     B("⚡ POST /leaks/ingest/webhook"):::intel
-    A1 & A2 -->|orjson + aio_pika| B
+    A1 & A2 -->|pydantic-core + aio_pika| B
 
     B --> C["Message Broker<br/>(RabbitMQ)"]:::worker
     C --> D["Task Cluster<br/>(Celery Workers)"]:::worker
