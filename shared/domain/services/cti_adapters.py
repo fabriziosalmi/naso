@@ -1,4 +1,5 @@
 import logging
+from decimal import Decimal
 
 import aiohttp
 
@@ -40,6 +41,45 @@ class CTIAdapters:
                         return {}
             except Exception as e:
                 logger.error(f"[CTI BTC] Request failed: {e}")
+                return {}
+
+    # Public Nano node RPC, no API key required (https://docs.nano.org/commands/rpc-protocol/).
+    NANO_RPC_URL = "https://node.somenano.com/proxy"
+    # 1 XNO = 10^30 raw, the unit the node reports balances in.
+    NANO_RAW_PER_XNO = Decimal(10) ** 30
+
+    @classmethod
+    async def fetch_nano_balance(cls, nano_address: str) -> dict:
+        """
+        [Blockchain OSINT] Fetch a Nano (XNO) account's balance from a public node, no API key required.
+        Read-only: `account_info` only reports the account's state.
+        """
+        logger.info(f"[CTI ADAPTER] Fetching Nano account data for {nano_address}")
+        payload = {"action": "account_info", "account": nano_address}
+
+        async with aiohttp.ClientSession() as session:
+            try:
+                async with session.post(cls.NANO_RPC_URL, json=payload, timeout=10) as response:
+                    if response.status == 200:
+                        # content_type=None: some public nodes answer JSON as text/html.
+                        data = await response.json(content_type=None)
+                        if "balance" not in data:
+                            # e.g. {"error": "Account not found"} for an address that never received funds
+                            logger.info(f"[CTI NANO] Node answered: {data.get('error', 'no balance field')}")
+                            return {}
+                        balance_raw = str(data["balance"])
+                        return {
+                            "nano_address": nano_address,
+                            "balance_xno": float(Decimal(balance_raw) / cls.NANO_RAW_PER_XNO),
+                            "balance_raw": balance_raw,
+                            "block_count": int(data.get("block_count", 0)),
+                            "explorer_url": f"https://nanexplorer.com/nano/accounts/{nano_address}",
+                        }
+                    else:
+                        logger.warning(f"[CTI NANO] Nano node returned {response.status}")
+                        return {}
+            except Exception as e:
+                logger.error(f"[CTI NANO] Request failed: {e}")
                 return {}
 
     @classmethod

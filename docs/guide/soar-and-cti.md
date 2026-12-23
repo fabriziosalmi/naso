@@ -54,6 +54,7 @@ The webhook call has a 3-second timeout and is fire-and-forget (non-blocking). C
 NASO integrates with public, keyless CTI sources:
 
 - **Bitcoin wallet balance** — queried from public blockchain explorers
+- **Nano (XNO) wallet balance** — queried from a public Nano node's RPC (`account_info`); only checksum-valid addresses are looked up
 - **IP threat scoring** — fetched from ThreatFox public API
 - **YARA rule matching** — local rule engine against all ingested content
 

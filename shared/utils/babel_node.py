@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import re
 
@@ -15,6 +16,11 @@ class BabelNode:
     REGEX_IPV4 = re.compile(r"\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b")
     REGEX_BTC_ADDRESS = re.compile(r"\b(?:1|3|bc1)[a-zA-HJ-NP-Z0-9]{25,39}\b")
     REGEX_XMR_ADDRESS = re.compile(r"\b(?:4|8)[0-9a-zA-Z]{94}\b")
+    # Nano (XNO): "nano_" (or the legacy "xrb_") prefix, then 60 characters of
+    # Nano's own base32 alphabet. The match is only a candidate; the 40-bit
+    # Blake2b checksum in the last 8 characters is verified before it counts.
+    REGEX_NANO_ADDRESS = re.compile(r"\b(?:nano|xrb)_[13][13-9a-km-uw-z]{59}\b")
+    NANO_ALPHABET = "13456789abcdefghijkmnopqrstuwxyz"
 
     # Rilevamento esoterico multilingua (Block Ranges)
     LANG_BLOCKS = {
@@ -53,6 +59,20 @@ class BabelNode:
         return list(detected)
 
     @classmethod
+    def is_valid_nano_address(cls, address: str) -> bool:
+        """Check a Nano address's checksum (Blake2b-40 of the public key, byte-reversed)."""
+        if not cls.REGEX_NANO_ADDRESS.fullmatch(address):
+            return False
+        encoded = address.split("_", 1)[1]
+        value = 0
+        for char in encoded:
+            value = (value << 5) | cls.NANO_ALPHABET.index(char)
+        # 60 characters = 300 bits: 4 padding bits, the 256-bit public key, the 40-bit checksum.
+        public_key = ((value >> 40) & ((1 << 256) - 1)).to_bytes(32, "big")
+        checksum = (value & ((1 << 40) - 1)).to_bytes(5, "big")
+        return hashlib.blake2b(public_key, digest_size=5).digest()[::-1] == checksum
+
+    @classmethod
     def extract_entities(cls, text: str) -> dict:
         """Extract infrastructure and financial assets from the text."""
         return {
@@ -60,6 +80,9 @@ class BabelNode:
             "ips": list(set(cls.REGEX_IPV4.findall(text))),
             "btc_wallets": list(set(cls.REGEX_BTC_ADDRESS.findall(text))),
             "xmr_wallets": list(set(cls.REGEX_XMR_ADDRESS.findall(text))),
+            "nano_wallets": list(
+                {addr for addr in cls.REGEX_NANO_ADDRESS.findall(text) if cls.is_valid_nano_address(addr)}
+            ),
         }
 
     @classmethod
