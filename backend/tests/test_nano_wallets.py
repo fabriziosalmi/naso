@@ -107,11 +107,15 @@ async def test_fetch_nano_balance_converts_raw_to_xno():
     body = {"balance": "1500000000000000000000000000000", "block_count": "44"}
     with _session(200, body):
         result = await CTIAdapters.fetch_nano_balance(GENESIS)
-    assert _FakeSession.calls == [(CTIAdapters.NANO_RPC_URL, {"action": "account_info", "account": GENESIS})]
+    assert _FakeSession.calls == [
+        (CTIAdapters.NANO_RPC_URL, {"action": "account_info", "account": GENESIS, "receivable": "true"})
+    ]
     assert result == {
         "nano_address": GENESIS,
         "balance_xno": 1.5,
         "balance_raw": "1500000000000000000000000000000",
+        "receivable_xno": 0.0,
+        "receivable_raw": "0",
         "block_count": 44,
         "explorer_url": f"https://nanexplorer.com/nano/accounts/{GENESIS}",
     }
@@ -121,6 +125,40 @@ async def test_fetch_nano_balance_converts_raw_to_xno():
 async def test_fetch_nano_balance_unopened_account_returns_empty():
     with _session(200, {"error": "Account not found"}):
         assert await CTIAdapters.fetch_nano_balance(BURN) == {}
+
+
+class _ActionSession(_FakeSession):
+    """Answers each RPC action with its own body."""
+
+    def post(self, url, json=None, timeout=None):
+        _FakeSession.calls.append((url, json))
+        return _FakeResponse(200, self._body[json["action"]])
+
+
+@pytest.mark.asyncio
+async def test_fetch_nano_balance_reports_receivable_raw_exactly():
+    raw = "1234567890123456789012345678901"  # > 2**53
+    body = {"balance": "0", "receivable": raw, "block_count": "2"}
+    with _session(200, body):
+        result = await CTIAdapters.fetch_nano_balance(GENESIS)
+    assert result["receivable_raw"] == raw
+    assert result["receivable_xno"] == pytest.approx(1.234567890123456789)
+    assert result["block_count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_fetch_nano_balance_unopened_account_with_receivable_funds():
+    bodies = {
+        "account_info": {"error": "Account not found"},
+        "account_balance": {"balance": "0", "receivable": "1234567890123456789012345678901"},
+    }
+    _FakeSession.calls = []
+    with patch.object(cti_adapters.aiohttp, "ClientSession", lambda: _ActionSession(200, bodies)):
+        result = await CTIAdapters.fetch_nano_balance(BURN)
+    assert [c[1]["action"] for c in _FakeSession.calls] == ["account_info", "account_balance"]
+    assert result["balance_raw"] == "0"
+    assert result["receivable_raw"] == "1234567890123456789012345678901"
+    assert result["block_count"] == 0
 
 
 @pytest.mark.asyncio
