@@ -26,7 +26,7 @@ features:
   - title: Audit you can verify
     details: "Per-tenant scoping on every query, and an audit log chained by SHA-256 — each row carries the previous row's hash, so a deletion or an edit breaks the chain at a position the verify endpoint reports. It detects tampering; it does not prevent it."
   - title: Babel extractor
-    details: "Regex extraction of emails, IPv4 addresses, and Bitcoin and Monero wallets, alongside a language-detection pass, over payloads in any script."
+    details: "Regex extraction of emails, IPv4 addresses, and Bitcoin, Monero and Nano wallets, alongside a language-detection pass, over payloads in any script."
   - title: SOAR handoff
     details: "A JSON webhook fires on any hit scoring 90 or above, posted asynchronously so a slow SIEM never blocks the pipeline. The payload is NASO's own shape — it is not STIX."
 ---
