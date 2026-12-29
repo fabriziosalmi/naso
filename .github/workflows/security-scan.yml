@@ -53,8 +53,21 @@ jobs:
 
       # `if: always()` so one vulnerable service does not hide the state of the
       # other two — the whole point is knowing everything that needs patching.
+      # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, medium): Pillow <= 13.0.0,
+      # ImageMath integer division and modulo can raise a hardware exception.
+      # No Pillow release fixes it yet (upstream fix: python-pillow/Pillow#10641).
+      # Pillow reaches the backend only through fpdf2 (shared/utils/reporting.py);
+      # no naso code imports PIL, fpdf2 uses only PIL.Image and PIL.ImageCms, and
+      # Pillow itself never calls ImageMath while decoding an image. The
+      # exception expires on 2027-01-31: after that date this step fails until
+      # it is removed or renewed.
       - name: Audit backend requirements
-        run: pip-audit --requirement /tmp/audit/backend/requirements.txt
+        run: |
+          if [ "$(date -u +%F)" \> "2027-01-31" ]; then
+            echo "::error::the pip-audit exception for GHSA-rr9w-vmjp-9cg9 expired on 2027-01-31: upgrade Pillow or renew it"
+            exit 1
+          fi
+          pip-audit --requirement /tmp/audit/backend/requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       - name: Audit shared requirements
         if: always()
