@@ -123,6 +123,13 @@ def process_potential_leak(self, hit_data, raw_content):
                 if btc_enrichment:
                     hit_data["metadata_json"]["cti_btc"] = btc_enrichment
 
+            # CTI Enrichment on Nano (XNO) wallets
+            nano_wallets = babel_result.get("extracted_entities", {}).get("nano_wallets", [])
+            if nano_wallets:
+                nano_enrichment = await CTIAdapters.fetch_nano_balance(nano_wallets[0])
+                if nano_enrichment:
+                    hit_data["metadata_json"]["cti_nano"] = nano_enrichment
+
             # ThreatFox CTI Enrichment on IP
             ips = babel_result.get("extracted_entities", {}).get("ips", [])
             if ips:
