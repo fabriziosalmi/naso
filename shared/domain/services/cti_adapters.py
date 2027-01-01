@@ -44,7 +44,7 @@ class CTIAdapters:
                 return {}
 
     # Public Nano node RPC, no API key required (https://docs.nano.org/commands/rpc-protocol/).
-    NANO_RPC_URL = "https://node.somenano.com/proxy"
+    NANO_RPC_URL = "https://rainstorm.city/api"
     # 1 XNO = 10^30 raw, the unit the node reports balances in.
     NANO_RAW_PER_XNO = Decimal(10) ** 30
 
